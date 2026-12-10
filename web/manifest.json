@@ -1,11 +1,11 @@
 {
-    "name": "Invoker",
-    "short_name": "Invoker",
+    "name": "Last Mile",
+    "short_name": "Last Mile",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "Aplikasi First Mile.",
+    "background_color": "#EE4E2E",
+    "theme_color": "#EE4E2E",
+    "description": "Aplikasi Last Mile.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

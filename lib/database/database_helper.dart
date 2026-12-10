@@ -18,7 +18,7 @@ class DatabaseHelper {
 
   Future<Database> get database async {
     if (_database != null) return _database!;
-    _database = await _initDB('invoker_offline.db');
+    _database = await _initDB('last_mile_offline.db');
     return _database!;
   }
 
@@ -40,6 +40,7 @@ class DatabaseHelper {
         dbPath = targetPath;
         if (!await File(targetPath).exists()) {
           for (final legacyName in const [
+            'invoker_offline.db',
             'first_mile_offline.db',
             'catat_uang_offline.db',
           ]) {
@@ -313,7 +314,7 @@ class DatabaseHelper {
     final backup = {
       'version': 1,
       'exportedAt': DateTime.now().toIso8601String(),
-      'appName': 'Invoker',
+      'appName': 'Last Mile',
       'transactions': txs,
       'categories': cats,
       'wallets': wallets,

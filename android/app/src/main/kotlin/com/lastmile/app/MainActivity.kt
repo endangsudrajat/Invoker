@@ -1,4 +1,4 @@
-package com.invoker.firstmile
+package com.lastmile.app
 
 import io.flutter.embedding.android.FlutterActivity
 

@@ -1,5 +1,5 @@
-name: invoker
-description: "Aplikasi First Mile."
+name: last_mile
+description: "Aplikasi Last Mile."
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 1.0.0+37
+version: 1.0.0+69
 
 environment:
   sdk: ^3.13.4
@@ -47,6 +47,8 @@ dependencies:
   shared_preferences: ^2.5.5
   flutter_inappwebview: ^6.1.5
   package_info_plus: ^10.2.2
+  crypto: ^3.0.8
+  excel: ^4.0.6
 
 dev_dependencies:
   flutter_test:
@@ -58,6 +60,7 @@ dev_dependencies:
   # package. See that file for information about deactivating specific lint
   # rules and activating additional ones.
   flutter_lints: ^6.0.0
+  flutter_launcher_icons: ^0.14.4
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec
@@ -98,3 +101,29 @@ flutter:
   #
   # For details regarding fonts from package dependencies,
   # see https://flutter.dev/to/font-from-package
+
+# Launcher icon generation.
+# Run: dart run flutter_launcher_icons
+flutter_launcher_icons:
+  image_path: "assets/images/logo.png"
+  android: true
+  ios: true
+  remove_alpha_ios: true
+  background_color_ios: "#EE4E2E"
+  min_sdk_android: 21
+  adaptive_icon_background: "#EE4E2E"
+  adaptive_icon_foreground: "assets/images/logo.png"
+  adaptive_icon_foreground_inset: 16
+  adaptive_icon_monochrome: "assets/images/logo_monochrome.png"
+  web:
+    generate: true
+    image_path: "assets/images/logo.png"
+    background_color: "#EE4E2E"
+    theme_color: "#EE4E2E"
+  windows:
+    generate: true
+    image_path: "assets/images/logo.png"
+    icon_size: 256
+  macos:
+    generate: true
+    image_path: "assets/images/logo.png"

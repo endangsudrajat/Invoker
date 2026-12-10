@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
-import 'package:invoker/providers/finance_provider.dart';
-import 'package:invoker/main.dart';
+import 'package:last_mile/providers/finance_provider.dart';
+import 'package:last_mile/main.dart';
 
 import 'package:google_fonts/google_fonts.dart';
 
@@ -20,7 +20,7 @@ void main() {
       await provider.initialize();
     });
 
-    await tester.pumpWidget(InvokerApp(provider: provider));
+    await tester.pumpWidget(LastMileApp(provider: provider));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 

@@ -27,7 +27,7 @@ class ExportHelper {
   static Future<String?> exportAndShareCsv(List<TransactionItem> transactions) async {
     try {
       final csvData = generateCsv(transactions);
-      final fileName = 'Invoker_Laporan_${DateTime.now().millisecondsSinceEpoch}.csv';
+      final fileName = 'LastMile_Laporan_${DateTime.now().millisecondsSinceEpoch}.csv';
 
       if (kIsWeb) {
         return 'CSV berhasil digenerate!';
@@ -39,8 +39,8 @@ class ExportHelper {
 
       await Share.shareXFiles(
         [XFile(file.path, mimeType: 'text/csv')],
-        text: 'Laporan Invoker (100% Offline SQLite)',
-        subject: 'Laporan Invoker',
+        text: 'Laporan Last Mile (100% Offline SQLite)',
+        subject: 'Laporan Last Mile',
       );
 
       return file.path;

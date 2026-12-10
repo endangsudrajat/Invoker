@@ -1,8 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
-import 'package:invoker/models/category_item.dart';
-import 'package:invoker/models/transaction_item.dart';
-import 'package:invoker/providers/finance_provider.dart';
+import 'package:last_mile/models/category_item.dart';
+import 'package:last_mile/models/transaction_item.dart';
+import 'package:last_mile/providers/finance_provider.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();

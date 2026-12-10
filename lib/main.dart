@@ -8,7 +8,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'providers/finance_provider.dart';
 import 'services/session_store.dart';
 import 'theme/app_theme.dart';
-import 'screens/statistics_screen.dart';
+import 'screens/home_shell.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -47,13 +47,13 @@ void main() async {
     financeProvider.setSpxAccountName(savedSession.prettyDisplayName);
   }
 
-  runApp(InvokerApp(provider: financeProvider));
+  runApp(LastMileApp(provider: financeProvider));
 }
 
-class InvokerApp extends StatelessWidget {
+class LastMileApp extends StatelessWidget {
   final FinanceProvider provider;
 
-  const InvokerApp({super.key, required this.provider});
+  const LastMileApp({super.key, required this.provider});
 
   @override
   Widget build(BuildContext context) {
@@ -61,12 +61,12 @@ class InvokerApp extends StatelessWidget {
       listenable: provider,
       builder: (context, _) {
         return MaterialApp(
-          title: 'Invoker',
+          title: 'Last Mile',
           debugShowCheckedModeBanner: false,
           themeMode: provider.isDarkMode ? ThemeMode.dark : ThemeMode.light,
           theme: AppTheme.lightTheme(),
           darkTheme: AppTheme.darkTheme(),
-          home: StatisticsScreen(provider: provider),
+          home: HomeShell(provider: provider),
         );
       },
     );

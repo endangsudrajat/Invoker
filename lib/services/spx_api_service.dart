@@ -1,6 +1,9 @@
 import 'dart:convert';
 import 'dart:io';
 
+import '../models/penalty_driver.dart';
+import '../models/spx_station.dart';
+
 /// Modul/station yang sedang digunakan akun SPX.
 class SpxActiveModule {
   const SpxActiveModule({required this.name, this.stationId, this.stationCode});
@@ -85,7 +88,23 @@ class _BulkyBaseRow {
 /// Layanan API SPX yang memakai cookie sesi browser/WebView.
 class SpxApiService {
   static final Uri _stationListUri = Uri.parse(
-    'https://spx.shopee.co.id/api/admin/basicserver/current_user/station_list/?count=50&status_list=0',
+    'https://spx.shopee.co.id/api/admin/basicserver/current_user/station_list/?count=100&status_list=0',
+  );
+
+  static final Uri _changeStationUri = Uri.parse(
+    'https://spx.shopee.co.id/api/admin/basicserver/change_station/',
+  );
+
+  static final Uri _penaltyListUri = Uri.parse(
+    'https://spx.shopee.co.id/api/driverservice/admin/penalty/list',
+  );
+
+  static final Uri _driverListUri = Uri.parse(
+    'https://spx.shopee.co.id/api/driverservice/admin/driver/list',
+  );
+
+  static final Uri _penaltyDetailUri = Uri.parse(
+    'https://spx.shopee.co.id/api/driverservice/admin/penalty/detail',
   );
 
   static const _userAgent =
@@ -98,6 +117,33 @@ class SpxApiService {
   ///
   /// Mengembalikan `null` bila API berhasil tetapi tidak ada modul aktif.
   Future<SpxActiveModule?> fetchCurrentModule(String cookie) async {
+    return activeModuleFrom(await fetchStationList(cookie));
+  }
+
+  /// Mengubah hasil station list menjadi modul aktif yang dipakai UI.
+  static SpxActiveModule? activeModuleFrom(SpxStationList? result) {
+    if (result == null) return null;
+
+    final currentName = result.currentStationName?.trim();
+    final name = currentName != null && currentName.isNotEmpty
+        ? currentName
+        : result.stations.isNotEmpty
+        ? result.stations.first.name
+        : null;
+    if (name == null || name.isEmpty) return null;
+
+    return SpxActiveModule(
+      name: name,
+      stationId: result.currentStationId,
+      stationCode: result.currentStationCode,
+    );
+  }
+
+  /// Mengambil seluruh station yang bisa diakses akun.
+  ///
+  /// Endpoint yang sama dengan [fetchCurrentModule], tetapi mengembalikan
+  /// daftar `id` + `station_name` agar bisa disimpan per akun.
+  Future<SpxStationList?> fetchStationList(String cookie) async {
     final trimmedCookie = cookie.trim();
     if (trimmedCookie.isEmpty) return null;
 
@@ -148,37 +194,331 @@ class SpxApiService {
       final data = decoded['data'];
       if (data is! Map<String, dynamic>) return null;
 
-      final currentId = data['current_station_id'];
-      Map<String, dynamic>? currentStation;
-      final stationList = data['station_list'];
-      if (currentId != null && stationList is List) {
-        for (final station in stationList) {
-          if (station is Map<String, dynamic> &&
-              station['id']?.toString() == currentId.toString()) {
-            currentStation = station;
-            break;
-          }
+      final currentIdValue = data['current_station_id'];
+      final currentStationId = currentIdValue is num
+          ? currentIdValue.toInt()
+          : int.tryParse(currentIdValue?.toString() ?? '');
+      final currentName = (data['current_station_name'] as String?)?.trim();
+
+      final stations = <SpxStation>[];
+      SpxStation? currentStation;
+      final rawStations = data['station_list'];
+      if (rawStations is List) {
+        for (final item in rawStations) {
+          if (item is! Map<String, dynamic>) continue;
+          final idValue = item['id'];
+          final id = idValue is num
+              ? idValue.toInt()
+              : int.tryParse(idValue?.toString() ?? '');
+          final name = (item['station_name'] as String?)?.trim();
+          if (id == null || name == null || name.isEmpty) continue;
+          final code = (item['station_code'] as String?)?.trim();
+          final station = SpxStation(
+            id: id,
+            name: name,
+            code: code?.isNotEmpty == true ? code : null,
+          );
+          stations.add(station);
+          if (id == currentStationId) currentStation = station;
         }
       }
 
-      final currentName = (data['current_station_name'] as String?)?.trim();
-      final stationName = (currentStation?['station_name'] as String?)?.trim();
-      final name = currentName?.isNotEmpty == true ? currentName! : stationName;
-      if (name == null || name.isEmpty) return null;
-
-      final stationCode = (currentStation?['station_code'] as String?)?.trim();
-      final stationId = currentId is num
-          ? currentId.toInt()
-          : int.tryParse(currentId?.toString() ?? '');
-
-      return SpxActiveModule(
-        name: name,
-        stationId: stationId,
-        stationCode: stationCode?.isNotEmpty == true ? stationCode : null,
+      return SpxStationList(
+        stations: stations,
+        currentStationId: currentStationId,
+        currentStationName: currentName?.isNotEmpty == true
+            ? currentName
+            : null,
+        currentStationCode: currentStation?.code,
       );
     } finally {
       client.close(force: true);
     }
+  }
+
+  /// Mengganti station/modul aktif akun SPX.
+  ///
+  /// Memanggil `POST /api/admin/basicserver/change_station/` dengan body
+  /// `{"station_id": <id>}`. [stationId] harus berasal dari daftar station
+  /// yang dikembalikan [fetchStationList] agar akun memang punya akses.
+  Future<void> changeStation({
+    required String cookie,
+    required int stationId,
+  }) async {
+    final trimmedCookie = cookie.trim();
+    if (trimmedCookie.isEmpty) {
+      throw const FormatException('Cookie SPX tidak tersedia');
+    }
+    if (stationId <= 0) {
+      throw const FormatException('Station ID tidak valid');
+    }
+
+    final client = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 15);
+
+    try {
+      final json = await _postJson(
+        client,
+        _changeStationUri,
+        trimmedCookie,
+        body: {'station_id': stationId},
+        retries: 1,
+      );
+      if (!_isSuccess(json)) {
+        final message = json['message'] ?? json['msg'] ?? json['retcode'];
+        throw FormatException(
+          'Gagal mengganti modul: ${message ?? 'respons SPX tidak dikenal'}',
+        );
+      }
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  /// Mengambil seluruh courier pada daftar Penalty Point untuk station
+  /// yang dipilih.
+  ///
+  /// API membatasi [pageSize] data per request, jadi method ini terus
+  /// meminta halaman berikutnya sampai seluruh `total` data terambil.
+  Future<PenaltyResult> fetchPenaltyDrivers({
+    required String cookie,
+    required List<int> stationIds,
+    int pageSize = 100,
+  }) async {
+    final trimmedCookie = cookie.trim();
+    if (trimmedCookie.isEmpty) {
+      throw const FormatException('Cookie SPX tidak tersedia');
+    }
+    if (stationIds.isEmpty) {
+      return const PenaltyResult(total: 0, drivers: []);
+    }
+
+    final client = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 15);
+
+    try {
+      final drivers = <PenaltyDriver>[];
+      var total = 0;
+      var pageNo = 1;
+
+      while (true) {
+        final json = await _postJson(
+          client,
+          _penaltyListUri,
+          trimmedCookie,
+          body: {
+            'station_id_list': stationIds,
+            'pageno': pageNo,
+            'count': pageSize,
+          },
+          retries: 3,
+        );
+
+        final retcode = json['retcode'];
+        if (retcode != 0 && retcode != '0') {
+          throw FormatException('SPX API gagal: ${json['message'] ?? retcode}');
+        }
+
+        final data = json['data'];
+        if (data is! Map<String, dynamic>) break;
+
+        final pageTotal = _toInt(data['total']);
+        if (pageTotal != null) total = pageTotal;
+
+        final list = data['list'];
+        if (list is! List || list.isEmpty) break;
+
+        for (final item in list) {
+          if (item is Map<String, dynamic>) {
+            drivers.add(PenaltyDriver.fromJson(item));
+          }
+        }
+
+        if (drivers.length >= total || list.length < pageSize) break;
+        pageNo++;
+        if (pageNo > 1000) break;
+      }
+
+      return PenaltyResult(
+        total: total > 0 ? total : drivers.length,
+        drivers: drivers,
+      );
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  /// Memeriksa status tiap courier pada endpoint `driver/list`.
+  ///
+  /// Mengembalikan `driver_id` yang statusnya `0`. Courier yang tidak
+  /// ditemukan pada hasil, atau statusnya bukan `0`, tidak termasuk.
+  /// Bila semua pengecekan gagal (misalnya sesi kedaluwarsa), error
+  /// terakhir diteruskan agar kegagalan tidak terlihat sebagai data kosong.
+  Future<Set<int>> fetchDriverIdsWithStatusZero({
+    required String cookie,
+    required Iterable<int> driverIds,
+  }) async {
+    final trimmedCookie = cookie.trim();
+    if (trimmedCookie.isEmpty) {
+      throw const FormatException('Cookie SPX tidak tersedia');
+    }
+
+    final uniqueIds = <int>{
+      for (final id in driverIds)
+        if (id > 0) id,
+    }.toList();
+    if (uniqueIds.isEmpty) return const <int>{};
+
+    final client = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 15);
+
+    try {
+      final errors = <Object>[];
+      final results = await _runBatched<int, bool>(uniqueIds, 5, (
+        driverId,
+      ) async {
+        try {
+          final json = await _postJson(
+            client,
+            _driverListUri,
+            trimmedCookie,
+            body: {
+              'driver_id': driverId,
+              'status': 0,
+              'pageno': 1,
+              'count': 24,
+            },
+            retries: 2,
+          );
+          return isDriverStatusZero(json, driverId);
+        } catch (error) {
+          errors.add(error);
+          return false;
+        }
+      });
+
+      if (errors.length >= uniqueIds.length) throw errors.first;
+
+      return {
+        for (var i = 0; i < uniqueIds.length; i++)
+          if (results[i]) uniqueIds[i],
+      };
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  /// Menentukan apakah hasil `driver/list` menunjukkan courier dengan
+  /// `driver_id` tertentu memiliki `status` sama dengan `0`.
+  static bool isDriverStatusZero(Map<String, dynamic> json, int driverId) {
+    final retcode = json['retcode'];
+    if (retcode != 0 && retcode != '0') return false;
+
+    final data = json['data'];
+    if (data is! Map<String, dynamic>) return false;
+
+    final list = data['list'];
+    if (list is! List) return false;
+
+    int? parseInt(dynamic value) =>
+        value is num ? value.toInt() : int.tryParse(value?.toString() ?? '');
+
+    for (final item in list) {
+      if (item is! Map<String, dynamic>) continue;
+      if (parseInt(item['driver_id']) != driverId) continue;
+      return parseInt(item['status']) == 0;
+    }
+    return false;
+  }
+
+  /// Mengambil detail penalty satu courier.
+  Future<PenaltyDetail> fetchPenaltyDetail({
+    required String cookie,
+    required int driverId,
+  }) async {
+    final trimmedCookie = cookie.trim();
+    if (trimmedCookie.isEmpty) {
+      throw const FormatException('Cookie SPX tidak tersedia');
+    }
+
+    final client = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 15);
+
+    try {
+      return await _fetchPenaltyDetailWithClient(
+        client,
+        trimmedCookie,
+        driverId,
+      );
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  /// Mengambil detail penalty banyak courier sekaligus (batch).
+  ///
+  /// Courier yang gagal diambil dilewati; hanya hasil berhasil yang
+  /// dikembalikan sebagai map `driver_id -> PenaltyDetail`.
+  Future<Map<int, PenaltyDetail>> fetchPenaltyDetails({
+    required String cookie,
+    required Iterable<int> driverIds,
+  }) async {
+    final trimmedCookie = cookie.trim();
+    if (trimmedCookie.isEmpty) {
+      throw const FormatException('Cookie SPX tidak tersedia');
+    }
+
+    final uniqueIds = <int>{
+      for (final id in driverIds)
+        if (id > 0) id,
+    }.toList();
+    if (uniqueIds.isEmpty) return const <int, PenaltyDetail>{};
+
+    final client = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 15);
+
+    try {
+      final results = await _runBatched<int, PenaltyDetail?>(uniqueIds, 5, (
+        driverId,
+      ) async {
+        try {
+          return await _fetchPenaltyDetailWithClient(
+            client,
+            trimmedCookie,
+            driverId,
+          );
+        } catch (_) {
+          return null;
+        }
+      });
+
+      return {
+        for (var i = 0; i < uniqueIds.length; i++)
+          if (results[i] != null) uniqueIds[i]: results[i]!,
+      };
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  Future<PenaltyDetail> _fetchPenaltyDetailWithClient(
+    HttpClient client,
+    String cookie,
+    int driverId,
+  ) async {
+    final uri = _penaltyDetailUri.replace(
+      queryParameters: {'driver_id': '$driverId'},
+    );
+    final json = await _getJson(client, uri, cookie, retries: 2);
+    if (!_isSuccess(json)) {
+      throw FormatException('SPX API gagal: ${json['message'] ?? ''}');
+    }
+
+    final data = json['data'];
+    if (data is! Map<String, dynamic>) {
+      throw const FormatException('Format respons SPX API tidak valid');
+    }
+    return PenaltyDetail.fromJson(data);
   }
 
   /// Mengambil data Bulky Measurement Status untuk satu tanggal.
@@ -376,6 +716,72 @@ class SpxApiService {
   }
 
   static const List<String> _emptyMeasurement = ['-', '-', '-', '-', '-'];
+
+  Future<Map<String, dynamic>> _postJson(
+    HttpClient client,
+    Uri uri,
+    String cookie, {
+    required Map<String, dynamic> body,
+    required int retries,
+  }) async {
+    Object? lastError;
+
+    for (var attempt = 0; attempt <= retries; attempt++) {
+      try {
+        final request = await client
+            .postUrl(uri)
+            .timeout(const Duration(seconds: 15));
+        request.headers.set(
+          HttpHeaders.acceptHeader,
+          'application/json, text/plain, */*',
+        );
+        request.headers.set(
+          HttpHeaders.contentTypeHeader,
+          'application/json;charset=UTF-8',
+        );
+        request.headers.set(HttpHeaders.cookieHeader, cookie);
+        request.headers.set(
+          HttpHeaders.refererHeader,
+          'https://spx.shopee.co.id/',
+        );
+        request.headers.set(HttpHeaders.userAgentHeader, _userAgent);
+        request.headers.set('origin', 'https://spx.shopee.co.id');
+        request.headers.set('x-requested-with', 'XMLHttpRequest');
+        request.add(utf8.encode(jsonEncode(body)));
+
+        final response = await request.close().timeout(
+          const Duration(seconds: 20),
+        );
+        final responseBody = await utf8
+            .decodeStream(response)
+            .timeout(const Duration(seconds: 20));
+
+        if (response.statusCode >= 500 && attempt < retries) {
+          await Future<void>.delayed(
+            Duration(milliseconds: 500 * (attempt + 1)),
+          );
+          continue;
+        }
+        if (response.statusCode < 200 || response.statusCode >= 300) {
+          throw HttpException(
+            'SPX API mengembalikan HTTP ${response.statusCode}',
+            uri: uri,
+          );
+        }
+
+        final decoded = jsonDecode(responseBody);
+        if (decoded is Map<String, dynamic>) return decoded;
+        if (decoded is Map) return Map<String, dynamic>.from(decoded);
+        throw const FormatException('Format respons SPX API tidak valid');
+      } catch (error) {
+        lastError = error;
+        if (attempt >= retries) rethrow;
+        await Future<void>.delayed(Duration(milliseconds: 500 * (attempt + 1)));
+      }
+    }
+
+    throw lastError ?? const FormatException('SPX API gagal');
+  }
 
   Future<Map<String, dynamic>> _getJson(
     HttpClient client,

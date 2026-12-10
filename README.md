@@ -1,6 +1,6 @@
-# Invoker
+# Last Mile
 
-Aplikasi First Mile.
+Aplikasi Last Mile.
 
 Dibangun dengan Flutter dan SQLite, mendukung Android, iOS, web, Linux,
 macOS, dan Windows.

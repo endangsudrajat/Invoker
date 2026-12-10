@@ -89,13 +89,13 @@ BEGIN
     BEGIN
         BLOCK "040904e4"
         BEGIN
-            VALUE "CompanyName", "Invoker" "\0"
-            VALUE "FileDescription", "Invoker" "\0"
+            VALUE "CompanyName", "Last Mile" "\0"
+            VALUE "FileDescription", "Last Mile" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
-            VALUE "InternalName", "invoker" "\0"
-            VALUE "LegalCopyright", "Copyright (C) 2026 Invoker. All rights reserved." "\0"
-            VALUE "OriginalFilename", "invoker.exe" "\0"
-            VALUE "ProductName", "Invoker" "\0"
+            VALUE "InternalName", "last_mile" "\0"
+            VALUE "LegalCopyright", "Copyright (C) 2026 Last Mile. All rights reserved." "\0"
+            VALUE "OriginalFilename", "last_mile.exe" "\0"
+            VALUE "ProductName", "Last Mile" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END
